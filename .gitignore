@@ -1,0 +1,16 @@
+# Generated output files (contain sensitive tokens)
+generated/
+
+# Environment files
+.env
+.env.*
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db

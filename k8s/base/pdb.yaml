@@ -1,0 +1,12 @@
+# =============================================================================
+# PodDisruptionBudget for Cloudflared
+# =============================================================================
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cloudflared

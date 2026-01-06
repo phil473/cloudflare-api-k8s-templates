@@ -1,0 +1,30 @@
+# =============================================================================
+# Kustomize Overlay for Staging Environment
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: staging
+
+resources:
+  - ../../base
+  - namespace.yaml
+
+commonLabels:
+  environment: staging
+
+secretGenerator:
+  - name: cloudflared-tunnel-token
+    literals:
+      - token=REPLACE_WITH_STAGING_TUNNEL_TOKEN
+    options:
+      disableNameSuffixHash: true
+
+patches:
+  - target:
+      kind: Deployment
+      name: cloudflared
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/environment
+        value: staging

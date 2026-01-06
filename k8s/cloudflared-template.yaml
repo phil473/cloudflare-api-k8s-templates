@@ -1,0 +1,176 @@
+# =============================================================================
+# Cloudflared Deployment Template
+# =============================================================================
+# This is a template for deploying cloudflared to a Kubernetes namespace.
+#
+# Replace the following placeholders:
+# - ${NAMESPACE}: The target namespace (dev, staging, prod)
+# - ${TUNNEL_TOKEN}: The Cloudflare Tunnel token from the API response
+#
+# Usage:
+#   export NAMESPACE=dev
+#   export TUNNEL_TOKEN=your-tunnel-token
+#   envsubst < cloudflared-template.yaml | kubectl apply -f -
+# =============================================================================
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${NAMESPACE}
+  labels:
+    name: ${NAMESPACE}
+    environment: ${NAMESPACE}
+
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudflared-tunnel-token
+  namespace: ${NAMESPACE}
+  labels:
+    app: cloudflared
+    environment: ${NAMESPACE}
+type: Opaque
+stringData:
+  # The tunnel token from Cloudflare API response (result.token)
+  token: "${TUNNEL_TOKEN}"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: ${NAMESPACE}
+  labels:
+    app: cloudflared
+    environment: ${NAMESPACE}
+spec:
+  # Run 2 replicas for high availability
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cloudflared
+      environment: ${NAMESPACE}
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+        environment: ${NAMESPACE}
+      annotations:
+        # Enable Prometheus metrics scraping
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "2000"
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args:
+            - tunnel
+            - --no-autoupdate
+            - --metrics
+            - 0.0.0.0:2000
+            - run
+            - --token
+            - $(TUNNEL_TOKEN)
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared-tunnel-token
+                  key: token
+          ports:
+            - containerPort: 2000
+              name: metrics
+              protocol: TCP
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+          # Health checks for cloudflared
+          livenessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 2000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+          # Security hardening
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities:
+              drop:
+                - ALL
+      securityContext:
+        fsGroup: 65532
+      # Spread pods across nodes for high availability
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: cloudflared
+                    environment: ${NAMESPACE}
+                topologyKey: kubernetes.io/hostname
+      # Spread pods across availability zones
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: cloudflared
+              environment: ${NAMESPACE}
+
+---
+# Service for metrics endpoint (useful for Prometheus/Grafana)
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudflared-metrics
+  namespace: ${NAMESPACE}
+  labels:
+    app: cloudflared
+    environment: ${NAMESPACE}
+spec:
+  selector:
+    app: cloudflared
+    environment: ${NAMESPACE}
+  ports:
+    - name: metrics
+      port: 2000
+      targetPort: 2000
+      protocol: TCP
+  type: ClusterIP
+
+---
+# PodDisruptionBudget to ensure at least 1 replica during upgrades
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared-pdb
+  namespace: ${NAMESPACE}
+  labels:
+    app: cloudflared
+    environment: ${NAMESPACE}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cloudflared
+      environment: ${NAMESPACE}

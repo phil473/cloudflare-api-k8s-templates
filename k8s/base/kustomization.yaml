@@ -1,0 +1,15 @@
+# =============================================================================
+# Kustomize Base for Cloudflared
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+
+commonLabels:
+  app: cloudflared
+  app.kubernetes.io/name: cloudflared
+  app.kubernetes.io/component: tunnel-connector

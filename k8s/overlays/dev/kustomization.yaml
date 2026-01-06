@@ -1,0 +1,38 @@
+# =============================================================================
+# Kustomize Overlay for Dev Environment
+# =============================================================================
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: dev
+
+resources:
+  - ../../base
+  - namespace.yaml
+
+commonLabels:
+  environment: dev
+
+# Generate the secret from a file or literal
+# Option 1: From file (create a file named 'token' with the tunnel token)
+# secretGenerator:
+#   - name: cloudflared-tunnel-token
+#     files:
+#       - token
+
+# Option 2: From literal (replace with actual token)
+secretGenerator:
+  - name: cloudflared-tunnel-token
+    literals:
+      - token=REPLACE_WITH_DEV_TUNNEL_TOKEN
+    options:
+      disableNameSuffixHash: true
+
+patches:
+  - target:
+      kind: Deployment
+      name: cloudflared
+    patch: |-
+      - op: add
+        path: /spec/template/metadata/labels/environment
+        value: dev
